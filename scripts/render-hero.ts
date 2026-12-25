@@ -1,13 +1,14 @@
 // Renders assets/hero-light.svg and assets/hero-dark.svg. Run: bun scripts/render-hero.ts
 //
 // Hercules walks along the top of the name carrying the missing accent of MARTÍN, sets it
-// on the I and falls asleep beside it. Everything is plain SVG and CSS keyframes, because
+// on the I and falls asleep beside it. Then his red bone turns up, and he can only carry
+// one thing. Everything is plain SVG and CSS keyframes, because
 // GitHub shows the file through <img>: no scripts, no fonts, no external files.
 //
 // Two files instead of one media query: an SVG inside <img> follows the operating system
 // theme, while <picture> on GitHub follows the GitHub theme setting.
 
-type PaletteKey = "coat" | "shade" | "far" | "patch" | "dark" | "muzzle" | "tongue" | "strap" | "ink";
+type PaletteKey = "coat" | "shade" | "far" | "patch" | "dark" | "muzzle" | "tongue" | "strap" | "ink" | "toy" | "toyShade";
 type Palette = Readonly<Record<PaletteKey, string>>;
 type Point = readonly [x: number, y: number];
 /** a b c d e f, as in SVG matrix(). */
@@ -24,6 +25,8 @@ const PALETTES: Readonly<Record<"light" | "dark", Palette>> = {
     tongue: "#d97c80",
     strap: "#1d1f25",
     ink: "#1f2328",
+    toy: "#cf3a30",
+    toyShade: "#98231f",
   },
   dark: {
     coat: "#f3eee5",
@@ -35,6 +38,8 @@ const PALETTES: Readonly<Record<"light" | "dark", Palette>> = {
     tongue: "#e08a8d",
     strap: "#4a5160",
     ink: "#f0f6fc",
+    toy: "#dd4a3e",
+    toyShade: "#a32b25",
   },
 };
 
@@ -464,6 +469,18 @@ const REST_X = PLACE_X - STEP_BACK;
 const SLEEP_X = nameToDogX(NAME.martinIX) - 80 / DOG_SCALE;
 const OFFSTAGE = 200;
 
+/** The bone lands on the N, clear of the accent. */
+const BONE_X = nameToDogX(NAME.martinIX) + 118;
+const BONE_REST_Y = -13;
+const BONE_HALF_LENGTH = 32;
+const NAME_END_X = nameToDogX(NAME.martinIX + LETTERS.I!.width + LETTER_GAP + LETTERS.N!.width);
+const mouthReach = HEAD_REST[0] + SET_DOWN.headX + mouthWhenDown[0];
+/** Where he stands to have the near end of the bone in his mouth. */
+const CHEW_X = BONE_X - BONE_HALF_LENGTH + 9 - mouthReach;
+/** Where he stands to push the bone; the last bit is his neck. */
+const NUDGE_X = CHEW_X - 26;
+const NUDGE_HEAD_X = 28;
+
 const SETTLE_SECONDS = 0.6;
 const wholeStrides = (distance: number): number => Math.ceil(distance / STRIDE_LENGTH) * STRIDE_SECONDS;
 
@@ -480,21 +497,30 @@ function planTimeline() {
   const sit = sitStart + 0.65;
   const lieStart = sit + 1.5;
   const lie = lieStart + 0.8;
-  const wake = lie + 10;
+  const wake = lie + 6.6;
   const riseStart = wake + 0.8;
   const riseSit = riseStart + 0.8;
-  const standStart = riseSit + 0.45;
+  const standStart = riseSit + 0.25;
   const stand = standStart + 0.65;
   const forward = stand + 0.1;
-  const reach = forward + 1.05;
+  const atBone = forward + 1.7;
+  const bite = atBone + 0.45;
+  const remember = bite + 2;
+  const glance = remember + 0.65;
+  const retreat = glance + 0.8;
+  const reach = retreat + 1.2;
   const grab = reach + 0.6;
   const grabbed = grab + 0.15;
   const carry = grabbed + 0.5;
-  const walk = Math.ceil((carry + SETTLE_SECONDS) / STRIDE_SECONDS) * STRIDE_SECONDS;
-  const end = walk + wholeStrides(BANNER_WIDTH / DOG_SCALE + 140 - PLACE_X - STOP_DISTANCE);
+  const approach = carry + 0.1;
+  const windUp = approach + 0.8;
+  const nudge = windUp + 0.42;
+  const walk = Math.ceil((nudge + 0.35 + SETTLE_SECONDS) / STRIDE_SECONDS) * STRIDE_SECONDS;
+  const end = walk + wholeStrides(BANNER_WIDTH / DOG_SCALE + 140 - NUDGE_X - STOP_DISTANCE);
   return {
     stop, still, lower, down, release, up, back, admire, sitStart, sit, lieStart, lie, wake,
-    riseStart, riseSit, standStart, stand, forward, reach, grab, grabbed, carry, walk, end,
+    riseStart, riseSit, standStart, stand, forward, atBone, bite, remember, glance, retreat,
+    reach, grab, grabbed, carry, approach, windUp, nudge, walk, end,
   };
 }
 const AT = planTimeline();
@@ -510,7 +536,7 @@ function track(keys: readonly (readonly [number, number])[]): (time: number) => 
   };
 }
 
-const { stop, still, lower, down, release, up, back, admire, wake, reach, grab, grabbed, carry, walk } = AT;
+const { stop, still, lower, down, release, up, back, admire, wake, atBone, bite, remember, glance, retreat, reach, grab, grabbed, carry, windUp, nudge, walk } = AT;
 const startWalking = walk - SETTLE_SECONDS;
 /** 1 while walking, 0 while standing; eases at both ends of the stay. */
 const walkiness = (time: number): number =>
@@ -519,33 +545,54 @@ const walkiness = (time: number): number =>
 function rootX(time: number): number {
   const slowDown = (amount: number): number => STOP_DISTANCE * (1 - (1 - amount) ** (WALK_SPEED * SETTLE_SECONDS / STOP_DISTANCE));
   if (time < still) return PLACE_X - STOP_DISTANCE + slowDown(progress(time, stop, still));
-  if (time >= startWalking) return PLACE_X + STOP_DISTANCE - slowDown(1 - progress(time, startWalking, walk));
-  return track([[back + 0.05, PLACE_X], [admire, REST_X], [AT.forward, REST_X], [reach, PLACE_X]])(time);
+  if (time >= startWalking) return NUDGE_X + STOP_DISTANCE - slowDown(1 - progress(time, startWalking, walk));
+  return track([
+    [back + 0.05, PLACE_X], [admire, REST_X], [AT.forward, REST_X], [atBone, CHEW_X],
+    [retreat, CHEW_X], [reach, PLACE_X], [AT.approach, PLACE_X], [windUp, NUDGE_X],
+  ])(time);
 }
+/** How far he lifts the bone while chewing: three uneven tugs. */
+const tug = track([
+  [bite + 0.1, 0], [bite + 0.35, 13], [bite + 0.55, 2], [bite + 0.75, 9], [bite + 0.9, 3],
+  [bite + 1.2, 17], [bite + 1.4, 6], [bite + 1.55, 11], [bite + 1.8, 0],
+]);
 // Small wind-up before each big move: up before down, down before up.
 const extraHeadY = track([
   [lower, 0], [lower + 0.2, -5], [down, SET_DOWN_HEAD_Y], [release, SET_DOWN_HEAD_Y], [up, -3], [up + 0.25, 0],
   [admire, 0], [admire + 0.35, 9], [admire + 0.95, 9], [AT.sitStart, 0],
-  [reach, 0], [reach + 0.15, -4], [grab, SET_DOWN_HEAD_Y], [grabbed, SET_DOWN_HEAD_Y], [carry, -4], [carry + 0.2, 0],
+  [atBone - 0.1, 0], [bite, SET_DOWN_HEAD_Y], [remember, SET_DOWN_HEAD_Y], [remember + 0.2, -6], [glance, -6], [glance + 0.3, 20], [retreat, 20], [retreat + 0.4, 4],
+  [reach, 0], [grab, SET_DOWN_HEAD_Y], [grabbed, SET_DOWN_HEAD_Y], [carry, -4], [carry + 0.2, 0],
+  [windUp - 0.2, 0], [windUp + 0.25, SET_DOWN_HEAD_Y - 4], [nudge, SET_DOWN_HEAD_Y], [nudge + 0.1, SET_DOWN_HEAD_Y - 2], [startWalking + 0.2, 0],
 ]);
 const extraHeadX = track([
   [lower, 0], [lower + 0.2, -3], [down, SET_DOWN.headX], [release, SET_DOWN.headX], [up, -2], [up + 0.25, 0],
+  [atBone - 0.1, 0], [bite, SET_DOWN.headX], [remember, SET_DOWN.headX], [remember + 0.2, -3], [glance, -3], [glance + 0.3, -5], [retreat, -5], [retreat + 0.4, 0],
   [reach, 0], [reach + 0.15, -3], [grab, SET_DOWN.headX], [grabbed, SET_DOWN.headX], [carry, 0],
+  [windUp - 0.2, 0], [windUp + 0.25, -4], [nudge, NUDGE_HEAD_X], [nudge + 0.1, NUDGE_HEAD_X + 4], [startWalking + 0.2, 0],
 ]);
 const extraHeadAngle = track([
   [lower, 0], [lower + 0.2, -5], [down, SET_DOWN.headAngle], [release, SET_DOWN.headAngle], [up, -3], [up + 0.25, 0],
   [admire, 0], [admire + 0.35, 13], [admire + 0.95, 13], [AT.sitStart, 0],
-  [reach, 0], [reach + 0.15, -4], [grab, SET_DOWN.headAngle], [grabbed, SET_DOWN.headAngle], [carry, -4], [carry + 0.2, 0],
+  [atBone - 0.1, 0], [bite, SET_DOWN.headAngle], [remember, SET_DOWN.headAngle], [remember + 0.2, -6], [glance, -6], [glance + 0.3, 36], [retreat, 36], [retreat + 0.4, 8],
+  [reach, 0], [grab, SET_DOWN.headAngle], [grabbed, SET_DOWN.headAngle], [carry, -4], [carry + 0.2, 0],
+  [windUp - 0.2, 0], [windUp + 0.25, 38], [nudge, 30], [nudge + 0.1, 22], [startWalking + 0.2, 0],
 ]);
 const extraBodyY = track([
   [lower, 0], [down, SET_DOWN.bodyY - 1], [release, SET_DOWN.bodyY - 1], [up, 0], [back, 0], [back + 0.15, 4], [admire - 0.15, 4], [admire, 0],
-  [AT.forward, 0], [AT.forward + 0.15, 4], [reach - 0.1, 3], [grab, SET_DOWN.bodyY - 1], [grabbed, SET_DOWN.bodyY - 1], [carry, 0],
+  [AT.forward, 0], [AT.forward + 0.2, 5], [atBone - 0.2, 5], [bite, SET_DOWN.bodyY - 1], [remember, SET_DOWN.bodyY - 1], [remember + 0.2, -0.5], [glance + 0.3, 0],
+  [retreat, 0], [retreat + 0.2, 5], [reach - 0.1, 3], [grab, SET_DOWN.bodyY - 1], [grabbed, SET_DOWN.bodyY - 1], [carry, 0],
+  [AT.approach, 0], [AT.approach + 0.15, 5], [windUp, 4], [nudge, SET_DOWN.bodyY - 1], [startWalking, 0],
 ]);
-const extraRoll = track([[lower, 0], [down, SET_DOWN.roll], [release, SET_DOWN.roll], [up, 0], [reach, 0], [grab, SET_DOWN.roll], [grabbed, SET_DOWN.roll], [carry, 0]]);
-const accentAngle = track([[lower + 0.2, CARRY_ANGLE], [down, -SET_DOWN.headAngle], [grabbed, -SET_DOWN.headAngle], [carry, CARRY_ANGLE]]);
-/** He is pleased with himself, once. */
-const tailAngle = (time: number): number =>
-  time > admire && time < admire + 1 ? 14 * Math.sin((time - admire) * 4 * 2 * Math.PI) * Math.sin(Math.PI * (time - admire)) : 0;
+const extraRoll = track([[lower, 0], [down, SET_DOWN.roll], [release, SET_DOWN.roll], [up, 0], [atBone, 0], [bite, SET_DOWN.roll], [remember, SET_DOWN.roll], [remember + 0.2, 0], [reach, 0], [grab, SET_DOWN.roll], [grabbed, SET_DOWN.roll], [carry, 0], [windUp, 0], [nudge, SET_DOWN.roll], [startWalking, 0]]);
+const accentAngle = track([[lower + 0.2, CARRY_ANGLE], [down, -SET_DOWN.headAngle], [grabbed, -SET_DOWN.headAngle], [carry, CARRY_ANGLE], [windUp - 0.2, CARRY_ANGLE], [windUp + 0.25, -72], [nudge + 0.1, -72], [startWalking + 0.2, CARRY_ANGLE]]);
+/** He is pleased twice: with the accent, and for as long as he has the bone. */
+function tailAngle(time: number): number {
+  const WAGS_PER_SECOND = 4;
+  for (const [start, end] of [[admire, admire + 1], [bite, remember]] as const) {
+    if (time > start && time < end) return 14 * Math.sin((time - start) * WAGS_PER_SECOND * 2 * Math.PI) * Math.sin(Math.PI * progress(time, start, end));
+  }
+  return 0;
+}
 
 function carriageAt(time: number): Carriage {
   const walking = walkingCarriage(time / STRIDE_SECONDS);
@@ -554,7 +601,7 @@ function carriageAt(time: number): Carriage {
     bodyY: mix(STANDING.bodyY, walking.bodyY, amount) + extraBodyY(time),
     roll: walking.roll * amount + extraRoll(time),
     headX: walking.headX * amount + extraHeadX(time),
-    headY: walking.headY * amount + extraHeadY(time),
+    headY: walking.headY * amount + extraHeadY(time) - tug(time),
     headAngle: walking.headAngle * amount + extraHeadAngle(time),
   };
 }
@@ -563,6 +610,19 @@ function carriageAt(time: number): Carriage {
 
 /** A step to a fixed spot. startLift and endLift join it to a paw that is already in the air. */
 interface Step { start: number; end: number; x: number; endLift?: number }
+/** Quick diagonal steps under a moving body. Each paw lands where the body will be halfway through its rest. */
+function trotSteps({ leg, start, end, to }: { leg: LegId; start: number; end: number; to: number }): Step[] {
+  const beats = Math.round((end - start) / 0.21);
+  const beat = (end - start) / beats;
+  const offset = leg === "nearHind" || leg === "farFore" ? 0 : 1;
+  const steps: Step[] = [];
+  for (let i = offset; i < beats; i += 2) {
+    const lift = start + i * beat;
+    const x = i >= beats - 2 ? to : rootX(lift + 1.5 * beat);
+    steps.push({ start: lift, end: lift + beat, x: x + LEGS[leg].restX });
+  }
+  return steps;
+}
 function planSteps(leg: LegId): { x: number; lift: number; steps: Step[] } {
   const { restX, phase } = LEGS[leg];
   const first = walkingFoot({ leg, stride: 0 });
@@ -582,8 +642,10 @@ function planSteps(leg: LegId): { x: number; lift: number; steps: Step[] } {
     steps: [
       { start: stop + stopping[leg][0], end: stop + stopping[leg][1], x: PLACE_X + restX },
       ...shuffle({ start: back, from: PLACE_X, to: REST_X }),
-      ...shuffle({ start: AT.forward, from: REST_X, to: PLACE_X }),
-      { start: startWalking + starting[leg][0], end: startWalking + starting[leg][1], x: PLACE_X + STOP_DISTANCE + first.x, endLift: phase === 0.25 ? first.lift : 0 },
+      ...trotSteps({ leg, start: AT.forward, end: atBone, to: CHEW_X }),
+      ...trotSteps({ leg, start: retreat, end: reach, to: PLACE_X }),
+      ...trotSteps({ leg, start: AT.approach, end: windUp, to: NUDGE_X }),
+      { start: startWalking + starting[leg][0], end: startWalking + starting[leg][1], x: NUDGE_X + STOP_DISTANCE + first.x, endLift: phase === 0.25 ? first.lift : 0 },
     ],
   };
 }
@@ -605,10 +667,59 @@ function footAt({ leg, time }: { leg: LegId; time: number }): Foot {
   return { x: x - rootX(time), lift: startLift };
 }
 
+// ---------------------------------------------------------------- the bone
+
+const BONE_FALL_SECONDS = 0.42;
+const BONE_FALL_HEIGHT = 240;
+const GRAVITY = (2 * BONE_FALL_HEIGHT) / BONE_FALL_SECONDS ** 2;
+const BONE_BOUNCES = [
+  { height: 34, tilt: -14 },
+  { height: 9, tilt: 7 },
+] as const;
+const BONE_PUSH_SPEED = 250;
+
+function fallingBone(time: number): number[] {
+  if (time < wake) {
+    const amount = progress(time, wake - BONE_FALL_SECONDS, wake);
+    return [BONE_X - 14 * (1 - amount), BONE_REST_Y - BONE_FALL_HEIGHT * (1 - amount ** 2), -100 * (1 - amount)];
+  }
+  let start: number = wake;
+  for (const { height, tilt } of BONE_BOUNCES) {
+    const duration = 2 * Math.sqrt((2 * height) / GRAVITY);
+    if (time < start + duration) {
+      const amount = progress(time, start, start + duration);
+      return [BONE_X, BONE_REST_Y - 4 * height * amount * (1 - amount), tilt * Math.sin(Math.PI * amount)];
+    }
+    start += duration;
+  }
+  return [BONE_X, BONE_REST_Y, 0];
+}
+/** x, y and angle of the middle of the bone. */
+function boneAt(time: number): number[] {
+  if (time < bite) return fallingBone(time);
+  if (time < nudge) {
+    // The far end stays on the letter while he pulls the near end up.
+    const angle = Math.asin(tug(time) / (2 * BONE_HALF_LENGTH));
+    return [BONE_X + BONE_HALF_LENGTH * (1 - Math.cos(angle)), BONE_REST_Y - tug(time) / 2, angle * DEGREES];
+  }
+  const elapsed = time - nudge;
+  const x = BONE_X + BONE_PUSH_SPEED * elapsed;
+  const airborne = Math.max(0, elapsed - (NAME_END_X - BONE_X) / BONE_PUSH_SPEED);
+  return [x, BONE_REST_Y + (GRAVITY / 2) * airborne ** 2, 420 * airborne];
+}
+function drawBone(palette: Palette): string {
+  const fill = (path: string, key: PaletteKey): string => '<path d="' + path + '" fill="' + palette[key] + '"/>';
+  return (
+    fill("M-13 -8H13C15 -15 26 -16 31 -10C34 -6 33 -3 31 0C33 3 34 6 31 10C26 16 15 15 13 8H-13C-15 15 -26 16 -31 10C-34 6 -33 3 -31 0C-33 -3 -34 -6 -31 -10C-26 -16 -15 -15 -13 -8Z", "toy") +
+    fill("M-13 3H13C18 8 27 8 32 3C34 6 33 8 31 10C26 16 15 15 13 8H-13C-15 15 -26 16 -31 10C-33 8 -34 6 -32 3C-27 8 -18 8 -13 3Z", "toyShade") +
+    fill("M-27 -5C-24 -7 -20 -5 -20 -1C-20 3 -24 5 -27 3C-29 1 -29 -3 -27 -5ZM27 -5C24 -7 20 -5 20 -1C20 3 24 5 27 3C29 1 29 -3 27 -5Z", "toyShade")
+  );
+}
+
 // ---------------------------------------------------------------- keyframes
 
 const css: string[] = [];
-const percent = (time: number, total: number): string => round((100 * time) / total, 3) + "%";
+const percent = (time: number, total: number): string => round((100 * time) / total, total < 1 ? 1 : 2) + "%";
 type Sample = readonly [time: number, values: readonly number[]];
 
 /** Drops samples that a straight line between their neighbours already gives. */
@@ -664,7 +775,7 @@ function showDuring({ selector, windows }: { selector: string; windows: readonly
 }
 
 const px = (value: number): string => (Math.abs(value) < 0.05 ? "0" : round(value, 1) + "px");
-const moveAndTurn = ([x, y, angle]: readonly number[]): string => "transform:translate(" + px(x!) + "," + px(y!) + ")" + (Math.abs(angle!) < 0.05 ? "" : " rotate(" + round(angle!, 1) + "deg)");
+const moveAndTurn = ([x, y, angle]: readonly number[]): string => "translate:" + px(x!) + " " + px(y!) + ";rotate:" + round(angle!, 1) + "deg";
 const turn = ([angle]: readonly number[]): string => "rotate:" + round(angle!, 1) + "deg";
 const moveX = ([x]: readonly number[]): string => "translate:" + px(x!);
 
@@ -718,13 +829,13 @@ function animateJointedBody({ rig, clock, legAt, carriage }: {
     const { kind } = LEGS[leg];
     const angles = (time: number): LegAngles => solveLeg({ kind, foot: legAt(leg, time), bodyY: carriage(time).bodyY });
     const name = "." + rig + "-" + leg;
-    animate({ selector: name + "-thigh", valuesAt: (t) => [angles(t).thigh], declare: turn, tolerance: 0.6, ...clock });
-    animate({ selector: name + "-shin", valuesAt: (t) => [angles(t).shin], declare: turn, tolerance: 1, ...clock });
-    animate({ selector: name + "-paw", valuesAt: (t) => [angles(t).paw], declare: turn, tolerance: 2, ...clock });
+    animate({ selector: name + "-thigh", valuesAt: (t) => [angles(t).thigh], declare: turn, tolerance: 0.75, ...clock });
+    animate({ selector: name + "-shin", valuesAt: (t) => [angles(t).shin], declare: turn, tolerance: 1.3, ...clock });
+    animate({ selector: name + "-paw", valuesAt: (t) => [angles(t).paw], declare: turn, tolerance: 2.5, ...clock });
   }
-  animate({ selector: "." + rig + "-body", valuesAt: (t) => bodyValues(carriage(t)), declare: moveAndTurn, tolerance: 0.15, ...clock });
-  animate({ selector: "." + rig + "-lift", valuesAt: (t) => [carriage(t).bodyY], declare: ([y]) => "translate:0 " + px(y!), tolerance: 0.15, ...clock });
-  animate({ selector: "." + rig + "-neck", valuesAt: (t) => [carriage(t).headX, carriage(t).headY], declare: neckTransform, tolerance: 0.5, ...clock });
+  animate({ selector: "." + rig + "-body", valuesAt: (t) => bodyValues(carriage(t)), declare: moveAndTurn, tolerance: 0.3, ...clock });
+  animate({ selector: "." + rig + "-lift", valuesAt: (t) => [carriage(t).bodyY], declare: ([y]) => "translate:0 " + px(y!), tolerance: 0.3, ...clock });
+  animate({ selector: "." + rig + "-neck", valuesAt: (t) => [carriage(t).headX, carriage(t).headY], declare: neckTransform, tolerance: 1, ...clock });
 }
 
 // ---------------------------------------------------------------- sit, lie down, sleep
@@ -740,7 +851,7 @@ const HEAD_STAND = [REST_X + HEAD_REST[0], HEAD_REST[1] + STANDING.bodyY, 0] as 
 const HEAD_SIT = [REST_X + POSES.sit.offsetX + 32, -108, -4] as const;
 const HEAD_LIE = [SLEEP_X + 68, -45, 6] as const;
 
-const BREATH_SECONDS = 2.5;
+const BREATH_SECONDS = 2.2;
 /** 0 to 1 and back; starts and ends flat so nothing jumps when he lies down or wakes. */
 const breathAt = (time: number): number =>
   time > AT.lie && time < wake ? (1 - Math.cos((2 * Math.PI * (time - AT.lie)) / BREATH_SECONDS)) / 2 : 0;
@@ -755,16 +866,16 @@ function headAt(time: number): number[] {
   if (time < AT.lieStart) return [...HEAD_SIT];
   if (time < AT.lie) return blend(HEAD_SIT, HEAD_LIE, progress(time, AT.lieStart, AT.lie));
   if (time < AT.riseStart) {
-    const waking = track([[wake + 0.1, 0], [wake + 0.45, -4], [AT.riseStart, 0]])(time);
-    return [HEAD_LIE[0], HEAD_LIE[1] - 1.6 * breathAt(time), HEAD_LIE[2] + waking];
+    const startle = track([[wake + 0.02, 0], [wake + 0.14, 1], [AT.riseStart, 0]])(time);
+    return [HEAD_LIE[0], HEAD_LIE[1] - 1.6 * breathAt(time) - 5 * startle, HEAD_LIE[2] - 7 * startle];
   }
   if (time < AT.riseSit) return blend(HEAD_LIE, HEAD_SIT, progress(time, AT.riseStart, AT.riseSit));
   if (time < AT.standStart) return [...HEAD_SIT];
   return blend(HEAD_SIT, HEAD_STAND, progress(time, AT.standStart, AT.stand));
 }
 const earAngle = track([
-  [AT.lie + 5.6, 0], [AT.lie + 5.68, -16], [AT.lie + 5.78, 5], [AT.lie + 5.88, -10], [AT.lie + 6.05, 0],
-  [wake + 0.1, 0], [wake + 0.25, -8], [wake + 0.6, 0],
+  [AT.lie + 3.1, 0], [AT.lie + 3.18, -16], [AT.lie + 3.28, 5], [AT.lie + 3.38, -10], [AT.lie + 3.55, 0],
+  [wake + 0.02, 0], [wake + 0.12, -20], [wake + 0.7, 0], [remember, 0], [remember + 0.12, -20], [glance + 0.2, 0],
 ]);
 
 /** The drawings between two poses. The same set plays backwards when he gets up. */
@@ -803,19 +914,20 @@ function animateEverything(): void {
     valuesAt: (t) => { const c = gaitCarriage(t); return [HEAD_REST[0] + c.headX, HEAD_REST[1] + c.bodyY + c.headY, c.headAngle]; },
     declare: moveAndTurn, tolerance: 0.15, ...cycle,
   });
-  const HOP = 0.001;
+  // Long enough to stay a separate keyframe once the percentages are rounded.
+  const HOP = 0.05;
   const arriveFrom = PLACE_X - STOP_DISTANCE - WALK_SPEED * stop;
-  const leaveTo = PLACE_X + STOP_DISTANCE + WALK_SPEED * (AT.end - walk);
-  const walkX = [[0, arriveFrom], [stop, PLACE_X - STOP_DISTANCE], [stop + HOP, PLACE_X + STOP_DISTANCE], [walk, PLACE_X + STOP_DISTANCE], [AT.end, leaveTo]] as const;
+  const leaveTo = NUDGE_X + STOP_DISTANCE + WALK_SPEED * (AT.end - walk);
+  const walkX = [[0, arriveFrom], [stop, PLACE_X - STOP_DISTANCE], [stop + HOP, NUDGE_X + STOP_DISTANCE], [walk, NUDGE_X + STOP_DISTANCE], [AT.end, leaveTo]] as const;
   css.push("@keyframes walk{" + walkX.map(([t, x]) => percent(t, AT.end) + "{" + moveX([x]) + "}").join("") + "}.walk-x{animation:walk " + round(AT.end, 3) + "s linear infinite}");
   showDuring({ selector: ".walk", windows: [[0, stop], [walk, AT.end]] });
 
   animateJointedBody({ rig: "act", clock: { start: stop, end: walk }, legAt: (leg, time) => footAt({ leg, time }), carriage: carriageAt });
-  animate({ selector: ".act-x", valuesAt: (t) => [rootX(t)], declare: moveX, tolerance: 0.15 });
+  animate({ selector: ".act-x", valuesAt: (t) => [rootX(t)], declare: moveX, tolerance: 0.3 });
   animate({ selector: ".act-tail", valuesAt: (t) => [tailAngle(t)], declare: turn, tolerance: 0.5 });
   showDuring({ selector: ".act", windows: [[stop, AT.sitStart], [AT.stand, walk]] });
 
-  animate({ selector: ".head-x", valuesAt: headAt, declare: moveAndTurn, tolerance: 0.4 });
+  animate({ selector: ".head-x", valuesAt: headAt, declare: moveAndTurn, tolerance: 0.5 });
   animate({ selector: ".head-accent", valuesAt: (t) => [accentAngle(t)], declare: turn, tolerance: 0.4 });
   animate({ selector: ".ear", valuesAt: (t) => [earAngle(t)], declare: turn, tolerance: 0.5 });
   animate({ selector: ".breath", valuesAt: (t) => [1 + 0.035 * breathAt(t)], declare: ([y]) => "scale:1 " + round(y!, 4), tolerance: 0.002 });
@@ -827,7 +939,11 @@ function animateEverything(): void {
   showDuring({ selector: ".eye-open", windows: [[0, shut[0]![0]], [shut[0]![1], shut[1]![0]], [shut[1]![1], shut[2]![0]], [shut[2]![1], AT.end]] });
   showDuring({ selector: ".sit", windows: [[AT.sit, AT.lieStart], [AT.riseSit, AT.standStart]] });
   showDuring({ selector: ".lie", windows: [[AT.lie, AT.riseStart]] });
-  showDuring({ selector: ".placed", windows: [[release, grabbed]] });
+  showDuring({ selector: ".placed", windows: [[release, atBone - 0.1], [retreat + 0.05, grabbed]] }); // he stands in front of it while he chews
+
+  const boneGone = nudge + 0.6;
+  animate({ selector: ".bone-x", valuesAt: boneAt, declare: moveAndTurn, tolerance: 0.7, start: wake - BONE_FALL_SECONDS, end: boneGone });
+  showDuring({ selector: ".bone", windows: [[wake - BONE_FALL_SECONDS, boneGone]] });
 }
 
 function drawBanner(palette: Palette): string {
@@ -839,18 +955,29 @@ function drawBanner(palette: Palette): string {
   return (
     '<g transform="translate(' + NAME_MARGIN + " " + GROUND_Y + ") scale(" + round(NAME.scale, 5) + ')" fill="' + palette.ink + '">' + letters + accent(NAME.matiasIX) + '<g class="placed">' + accent(NAME.martinIX) + "</g></g>" +
     '<g transform="translate(0 ' + GROUND_Y + ") scale(" + DOG_SCALE + ')">' +
+    '<g class="bone off"><g class="bone-x">' + drawBone(palette) + "</g></g>" +
     '<g class="walk off"><g class="walk-x">' + drawJointedBody({ rig: "walk", palette }) + '<g class="walk-head">' + drawHead({ palette, id: "walking", isAnimated: false }) + "</g></g></g>" +
     '<g class="act off"><g class="act-x">' + drawJointedBody({ rig: "act", palette }) + "</g></g>" +
     '<g transform="translate(' + round(REST_X) + ' 0)">' + transitions + '<g class="sit off">' + drawPose({ pose: POSES.sit, palette }) + '</g><g class="lie">' + drawPose({ pose: POSES.lie, palette }) + "</g></g>" +
-    '<g class="head"><g class="head-x" transform="translate(' + round(HEAD_LIE[0]) + " " + HEAD_LIE[1] + ") rotate(" + HEAD_LIE[2] + ')">' + drawHead({ palette, id: "head", isAnimated: true }) + "</g></g></g>"
+    '<g class="head"><g class="head-x">' + drawHead({ palette, id: "head", isAnimated: true }) + "</g></g></g>"
   );
+}
+
+/** The walking and the acting Hercules share many shapes. Each is written once and then referenced. */
+function shareRepeatedShapes(svg: string): string {
+  const shapes = [...svg.matchAll(/<path d="[^"]{40,}" fill="[^"]+"\/>/g)].map(([shape]) => shape);
+  const repeated = [...new Set(shapes.filter((shape, i) => shapes.indexOf(shape) !== i))];
+  return repeated.reduce((result, shape, i) => {
+    const [before, ...rest] = result.split(shape);
+    return before + shape.replace("<path", '<path id="p' + i + '"') + rest.join('<use href="#p' + i + '"/>');
+  }, svg);
 }
 
 /** Without animation the file is the finished picture: the full name, Hercules asleep. */
 async function writeBanners(): Promise<void> {
   animateEverything();
-  const drawings = (["light", "dark"] as const).map((theme) => ({ theme, drawing: drawBanner(PALETTES[theme]) }));
-  const style = "<style>.off,.head-carry,.eye-open{opacity:0}@media (prefers-reduced-motion:no-preference){" + css.join("") + "}</style>";
+  const drawings = (["light", "dark"] as const).map((theme) => ({ theme, drawing: shareRepeatedShapes(drawBanner(PALETTES[theme])) }));
+  const style = "<style>.off,.head-carry,.eye-open{opacity:0}.head-x{" + moveAndTurn(HEAD_LIE) + "}@media (prefers-reduced-motion:no-preference){" + css.join("") + "}</style>";
   for (const { theme, drawing } of drawings) {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + BANNER_WIDTH + " " + BANNER_HEIGHT + '" role="img" aria-labelledby="title">' +
@@ -862,4 +989,4 @@ async function writeBanners(): Promise<void> {
 }
 
 if (import.meta.main) await writeBanners();
-export { AT, LEG_IDS, LEGS, BONES, NAME, STRIDE_LENGTH, footAt, walkingFoot, walkingCarriage, carriageAt, solveLeg, rootX, nameToDogX, PLACE_X, STOP_DISTANCE };
+export { AT, LEG_IDS, LEGS, BONES, NAME, STRIDE_LENGTH, footAt, walkingFoot, walkingCarriage, carriageAt, solveLeg, rootX, boneAt, nameToDogX, PLACE_X, STOP_DISTANCE };

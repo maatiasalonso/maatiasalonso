@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.svg">
-  <img src="./assets/hero-light.svg" width="100%" alt="The name Matías San Martín in big letters, missing one accent. Hercules, a white bulldog with russet patches, walks along the top carrying it, sets it on the I and falls asleep beside it.">
+  <img src="./assets/hero-light.svg" width="100%" alt="The name Matías San Martín in big letters, missing one accent. Hercules, a white bulldog with russet patches, walks along the top carrying it, sets it on the I and falls asleep beside it, until his red bone turns up.">
 </picture>
 
 I'm Matías. I build software in Santiago, Chile, and that's Hercules, my bulldog.
